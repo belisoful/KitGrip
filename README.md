@@ -4,12 +4,20 @@ Manage the plug-ins macOS loads into your apps, starting with Final Cut Pro and 
 
 KitGrip is a Mac app and a command, `kitgrip`. Both sit on top of `pluginkit(8)`, the tool macOS supplies for its plug-in registry. KitGrip gives it plain commands, shows what it hides, and checks that each change took effect.
 
+![The KitGrip window: kinds of plug-ins, the plug-in list, and the details of the selected plug-in](docs/main-window.png)
+
 - See every registered plug-in, where each copy lives, and which copy a host loads.
 - Choose whether a plug-in loads: **Use**, **Ignore**, or **Default**, which lets macOS decide.
 - Drop an app onto the window to register the plug-ins inside it. KitGrip validates them first and explains any problem.
 - Clean up registrations that point to missing files, the Trash, or left-over builds.
 
 KitGrip changes registrations only. It never deletes a file.
+
+| Add plug-ins | Clean up |
+| --- | --- |
+| ![The Add Plug-ins sheet, with a warning and an error from validation](docs/add-plug-ins.png) | ![The Clean Up sheet, with three stale copies](docs/clean-up.png) |
+
+The pictures show sample plug-ins.
 
 ## Requirements
 

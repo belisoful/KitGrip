@@ -24,6 +24,12 @@ The pictures show sample plug-ins.
 - macOS 14 or later
 - Xcode 26 or later to build
 
+## Install
+
+Download the zip from [Releases](https://github.com/belisoful/KitGrip/releases), open it, and move KitGrip to your Applications folder.
+
+The app has an ad hoc signature and is not notarized, so macOS blocks it the first time. Try to open it once, then go to System Settings > Privacy & Security and click Open Anyway. If you would rather not, build it yourself.
+
 ## Build
 
 Open `KitGrip.xcodeproj` and run the `KitGrip` scheme. The app contains the command at `KitGrip.app/Contents/Helpers/kitgrip`.
@@ -36,7 +42,11 @@ swift build --package-path Core -c release
 
 The result is `Core/.build/release/kitgrip`. Copy it to a folder on your `PATH`.
 
-To make a copy that opens on other Macs, run `Scripts/release.sh`. It signs the app with your Developer ID certificate and has Apple notarize it.
+`Scripts/release.sh` makes the release zip. To sign a copy for your own Macs with your own certificate, name it; the script then makes no zip:
+
+```bash
+IDENTITY="Apple Development" Scripts/release.sh
+```
 
 ## The command
 
@@ -80,7 +90,7 @@ A plug-in must have a readable Info.plist, a bundle identifier, a declared kind,
 | `Core/Sources/KitGripCommand` | The `kitgrip` command |
 | `Core/Tests` | Tests, which run against a stand-in for `pluginkit` |
 | `Scripts/make-icon.swift` | Draws the app icon |
-| `Scripts/release.sh` | Builds, signs, and notarizes a release |
+| `Scripts/release.sh` | Builds the release zip |
 
 ```bash
 swift test --package-path Core

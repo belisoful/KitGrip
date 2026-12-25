@@ -82,7 +82,7 @@ jobs:
           for binary in MacOS/KitGrip Helpers/kitgrip; do
             [[ "$(lipo -archs "$app/Contents/$binary")" == *x86_64*arm64* ]]
           done
-          # Notarization refuses the debugging entitlement.
+          # The debugging entitlement lets other processes control the app.
           for code in "$app" "$app/Contents/Helpers/kitgrip"; do
             [[ "$(codesign -d --entitlements - "$code" 2>&1)" != *get-task-allow* ]]
           done

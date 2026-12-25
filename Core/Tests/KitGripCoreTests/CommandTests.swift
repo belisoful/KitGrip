@@ -1,6 +1,7 @@
 import Testing
-@testable import KitGripCommand
 
+/// Tests the command. `Arguments.swift`, `Commands.swift`, and `Shown.swift` in this folder link to its source,
+/// because Xcode 26 cannot import a command-line tool into tests.
 struct CommandTests {
 	private func command(_ words: String...) throws -> String? {
 		var arguments = Arguments(words)

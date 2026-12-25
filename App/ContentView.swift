@@ -197,7 +197,8 @@ struct ElectionPicker: View {
 	let plugIn: PlugIn
 
 	var body: some View {
-		Picker("Load this plug-in", selection: Binding(get: { plugIn.election }, set: choose)) {
+		// Passing `choose` itself as the setter crashes the Swift 6.3 compiler.
+		Picker("Load this plug-in", selection: Binding(get: { plugIn.election }, set: { choose($0) })) {
 			ForEach(choices, id: \.self) { Text($0.title).tag($0) }
 		}
 		.disabled(store.isBusy)

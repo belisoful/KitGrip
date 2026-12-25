@@ -14,7 +14,7 @@ KitGrip changes registrations only. It never deletes a file.
 ## Requirements
 
 - macOS 14 or later
-- Xcode 16 or later to build
+- Xcode 26 or later to build
 
 ## Build
 

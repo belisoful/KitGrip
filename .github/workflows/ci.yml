@@ -82,7 +82,12 @@ jobs:
           for binary in MacOS/KitGrip Helpers/kitgrip; do
             [[ "$(lipo -archs "$app/Contents/$binary")" == *x86_64*arm64* ]]
           done
-          "$app/Contents/Helpers/kitgrip" --version
+          # Notarization refuses the debugging entitlement.
+          for code in "$app" "$app/Contents/Helpers/kitgrip"; do
+            [[ "$(codesign -d --entitlements - "$code" 2>&1)" != *get-task-allow* ]]
+          done
+          version="$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")"
+          [[ "$("$app/Contents/Helpers/kitgrip" --version)" == "$version" ]]
           "$app/Contents/Helpers/kitgrip" list --system > /dev/null
 
       - name: Show compiler errors

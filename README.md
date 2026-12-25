@@ -36,6 +36,8 @@ swift build --package-path Core -c release
 
 The result is `Core/.build/release/kitgrip`. Copy it to a folder on your `PATH`.
 
+To make a copy that opens on other Macs, run `Scripts/release.sh`. It signs the app with your Developer ID certificate and has Apple notarize it.
+
 ## The command
 
 ```text
@@ -63,10 +65,11 @@ Restart Final Cut Pro or Motion to see a change.
 - macOS rejects a plug-in whose containing app it has not seen. KitGrip registers the app first.
 - An election belongs to a bundle identifier, so Use and Ignore apply to every copy of a plug-in.
 - macOS rediscovers plug-ins. One that you unregister can return while its app is on disk; Ignore is the lasting way to keep it from loading.
+- macOS cannot unregister a plug-in whose path has an accented letter, such as `Vidéo`. Ignore works there too.
 
 ## Validation
 
-A plug-in must have a readable Info.plist, a bundle identifier, a declared kind, an executable that runs on this Mac, a valid code signature, a system version this Mac meets, and an app around it. Extensions other than FxPlug bundles must also use the App Sandbox. KitGrip warns about plug-ins in temporary folders, Intel-only plug-ins, and plug-ins with another registered copy.
+A plug-in must have a readable Info.plist, a bundle identifier, a declared kind, an executable that runs on this Mac, a valid code signature, a system version this Mac meets, and an app around it. Extensions other than FxPlug bundles must also use the App Sandbox. KitGrip warns about plug-ins in temporary folders, Intel-only plug-ins, plug-ins with another registered copy, and kinds of plug-in it does not know. macOS can still refuse a plug-in that passes; KitGrip then says so.
 
 ## Source
 
@@ -77,6 +80,7 @@ A plug-in must have a readable Info.plist, a bundle identifier, a declared kind,
 | `Core/Sources/KitGripCommand` | The `kitgrip` command |
 | `Core/Tests` | Tests, which run against a stand-in for `pluginkit` |
 | `Scripts/make-icon.swift` | Draws the app icon |
+| `Scripts/release.sh` | Builds, signs, and notarizes a release |
 
 ```bash
 swift test --package-path Core

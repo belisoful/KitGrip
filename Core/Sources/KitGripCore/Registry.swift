@@ -62,6 +62,9 @@ public struct Registry: Sendable {
 		let known = try plugIns()
 		return try PlugInFinder.plugIns(at: path).map { bundle in
 			var candidate = check(bundle)
+			if let point = candidate.extensionPoint, !point.isKnown, !known.contains(where: { $0.extensionPoint == point }) {
+				candidate.issues.append(.warning("No other plug-in on this Mac is of its kind, \(point.identifier). Check the spelling."))
+			}
 			let others = known.first { $0.identifier == candidate.identifier }?.copies.filter { $0.path != bundle } ?? []
 			if let other = others.first {
 				let more = others.count > 1 ? " and \(others.count - 1) more" : ""
@@ -73,7 +76,8 @@ public struct Registry: Sendable {
 
 	/// Validates and registers an app's plug-ins, or a single plug-in bundle.
 	///
-	/// Nothing is registered when any of the plug-ins is invalid.
+	/// Nothing is registered when any of the plug-ins is invalid. When macOS refuses a valid one, the others stay
+	/// registered and the error names them.
 	/// - Returns: The registered plug-in paths.
 	@discardableResult
 	public func register(_ path: String) throws -> [String] {
@@ -89,10 +93,13 @@ public struct Registry: Sendable {
 		for bundle in bundles {
 			_ = try pluginkit(["-a", bundle])
 		}
-		for bundle in bundles {
-			guard try settles({ try isRegistered(bundle) }) else {
-				throw KitGripError.notRegistered(path: bundle, reason: rejectionReason(for: bundle))
-			}
+		let refused = try bundles.filter { bundle in try !settles { try isRegistered(bundle) } }
+		if let first = refused.first {
+			throw KitGripError.notRegistered(
+				paths: refused,
+				reason: rejectionReason(for: first),
+				registered: bundles.filter { !refused.contains($0) }
+			)
 		}
 		return bundles
 	}
@@ -101,8 +108,9 @@ public struct Registry: Sendable {
 	///
 	/// The path can name a bundle that is already deleted.
 	public func unregister(_ path: String) throws {
-		_ = try pluginkit(["-r", path])
-		guard try settles({ try !isRegistered(path) }) else {
+		// `pluginkit` can fail for a registered path, such as one with an accented letter. The registry has the answer.
+		_ = try? pluginkit(["-r", path])
+		guard try settles({ try !isRegistered(path) && !isLeftOver(path) }) else {
 			throw KitGripError.stillRegistered(path)
 		}
 	}
@@ -113,13 +121,22 @@ public struct Registry: Sendable {
 	}
 
 	private func copies(matching filter: [String]) throws -> [PlugInCopy] {
+		// A copy that appears between the queries must not look left over, so the query for all of them comes last.
+		let unfiltered = try pluginkit(["--raw", "-m"] + filter)
 		let query = ["--raw", "-m"] + Self.platforms + filter
-		return try RegistryParser().copies(all: pluginkit(query + ["-A", "-D"]), active: pluginkit(query))
+		let active = try pluginkit(query)
+		return try RegistryParser().copies(all: pluginkit(query + ["-A", "-D"]), active: active, unfiltered: unfiltered)
 	}
 
 	private func isRegistered(_ path: String) throws -> Bool {
 		let all = try pluginkit(["--raw", "-m"] + Self.platforms + ["-A", "-D"])
-		return try RegistryParser().entries(in: all).contains { $0["path"] as? String == path }
+		let paths = [path, FileProbe.canonical(path)]
+		return try RegistryParser().entries(in: all).contains { ($0["path"] as? String).map(paths.contains) == true }
+	}
+
+	/// Whether the path remains in the unfiltered list, where hosts do not look.
+	private func isLeftOver(_ path: String) throws -> Bool {
+		try RegistryParser().entries(in: pluginkit(["--raw", "-m"])).contains { $0["path"] as? String == path }
 	}
 
 	private func pluginkit(_ arguments: [String]) throws -> Data {

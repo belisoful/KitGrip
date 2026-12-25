@@ -20,6 +20,10 @@ final class FakePluginKit: ToolRunning {
 		var election: Int?
 		var registered = 1_000
 		var active = true
+		/// Whether only the query without a platform lists it.
+		var leftOver = false
+		/// Extra text for the Info.plist, in the reply's own format.
+		var info = ""
 		var point = "FxPlug"
 	}
 
@@ -27,14 +31,15 @@ final class FakePluginKit: ToolRunning {
 		var entries: [Entry]
 		var calls: [[String]] = []
 		var rejects = false
+		var rejectedPath: String?
 		var ignoresRemoval = false
 		var log = ""
 	}
 
 	private let state: OSAllocatedUnfairLock<State>
 
-	init(_ entries: [Entry] = [], rejects: Bool = false, ignoresRemoval: Bool = false, log: String = "") {
-		let initial = State(entries: entries, rejects: rejects, ignoresRemoval: ignoresRemoval, log: log)
+	init(_ entries: [Entry] = [], rejects: Bool = false, rejecting path: String? = nil, ignoresRemoval: Bool = false, log: String = "") {
+		let initial = State(entries: entries, rejects: rejects, rejectedPath: path, ignoresRemoval: ignoresRemoval, log: log)
 		state = OSAllocatedUnfairLock(initialState: initial)
 	}
 
@@ -59,7 +64,7 @@ final class FakePluginKit: ToolRunning {
 					state.entries[index].election = value
 				}
 			case "-a":
-				if !state.rejects {
+				if !state.rejects, arguments[1] != state.rejectedPath {
 					state.entries.append(Entry(identifier: "added", path: arguments[1]))
 				}
 			case "-r":
@@ -68,7 +73,8 @@ final class FakePluginKit: ToolRunning {
 				}
 			default:
 				let all = arguments.contains("-D")
-				return Self.reply(state.entries.filter { matches($0) && (all || $0.active) })
+				let platform = arguments.contains("-P")
+				return Self.reply(state.entries.filter { matches($0) && (all || $0.active) && !(platform && $0.leftOver) })
 			}
 			return Data()
 		}
@@ -80,7 +86,7 @@ final class FakePluginKit: ToolRunning {
 			    {
 			        annotations = { \(entry.election.map { "election = \($0);" } ?? "") };
 			        bundleInfo = {
-			            CFBundleName = "Bundle Name";
+			            CFBundleName = "Bundle Name"; \(entry.info)
 			            NSExtension = { NSExtensionAttributes = { NSExtensionPointName = "\(entry.point)"; }; };
 			            ProPlugPlugInList = (
 			                { displayName = "Glow::FxPlug Name"; protocolNames = ( FxFilter ); },

@@ -11,6 +11,6 @@ let package = Package(
 	targets: [
 		.target(name: "KitGripCore"),
 		.executableTarget(name: "KitGripCommand", dependencies: ["KitGripCore"]),
-		.testTarget(name: "KitGripCoreTests", dependencies: ["KitGripCore"]),
+		.testTarget(name: "KitGripCoreTests", dependencies: ["KitGripCore", "KitGripCommand"]),
 	]
 )

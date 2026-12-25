@@ -29,9 +29,17 @@ final class PlugInStore {
 	var review: [Candidate] = []
 	var errorMessage: String?
 
-	@ObservationIgnored private let registry = Registry()
+	@ObservationIgnored private let registry: Registry
 	@ObservationIgnored private var lastHostChange: Date?
+	/// Changes that wait for the one in progress.
+	@ObservationIgnored private var waiting: [CheckedContinuation<Void, Never>] = []
+	/// Counts changes, so a list that was read before one of them is not shown after it.
+	@ObservationIgnored private var changeCount = 0
 	private static let hosts = ["com.apple.FinalCut", "com.apple.motionapp"]
+
+	init(registry: Registry = Registry()) {
+		self.registry = registry
+	}
 
 	/// The plug-ins the sidebar counts: macOS components appear only on request.
 	var available: [PlugIn] {
@@ -110,7 +118,7 @@ final class PlugInStore {
 			}
 		}
 		if candidates.contains(where: { !$0.issues.isEmpty }) {
-			review = candidates
+			review += candidates.filter { !review.contains($0) }
 		} else if !candidates.isEmpty {
 			await register(candidates.map(\.path))
 		}
@@ -119,10 +127,31 @@ final class PlugInStore {
 	func register(_ paths: [String]) async {
 		let before = Set(plugIns.flatMap(\.copies).map(\.path))
 		var registered: [String] = []
-		await perform(affectsHosts: true) { registry in
-			try paths.flatMap { try registry.register($0) }
-		} then: {
-			registered = $0
+		await perform(affectsHosts: false) { registry in
+			var added: [String] = []
+			var failures: [String] = []
+			for path in paths {
+				do {
+					added += try registry.register(path)
+				} catch let error as KitGripError {
+					if case .notRegistered(_, _, let others) = error {
+						added += others
+					}
+					failures.append(error.localizedDescription)
+				} catch {
+					failures.append(error.localizedDescription)
+				}
+			}
+			return (added, failures)
+		} then: { added, failures in
+			registered = added
+			if !failures.isEmpty {
+				errorMessage = failures.joined(separator: "\n")
+			}
+		}
+		if plugIns.contains(where: { $0.extensionPoint.isProVideo && $0.copies.contains { registered.contains($0.path) } }) {
+			lastHostChange = .now
+			updateHosts()
 		}
 		let added = registered.first { !before.contains($0) } ?? registered.first
 		reveal(plugIns.first { $0.copies.contains { $0.path == added } })
@@ -140,8 +169,10 @@ final class PlugInStore {
 					failures.append(error.localizedDescription)
 				}
 			}
+			return failures
+		} then: { failures in
 			if !failures.isEmpty {
-				throw KitGripError.toolFailed(failures.joined(separator: "\n"))
+				errorMessage = failures.joined(separator: "\n")
 			}
 		}
 	}
@@ -151,27 +182,46 @@ final class PlugInStore {
 		_ action: @escaping @Sendable (Registry) throws -> Result,
 		then finish: (Result) -> Void = { _ in }
 	) async {
-		guard !isBusy else {
-			return
-		}
-		isBusy = true
-		defer { isBusy = false }
+		await beginChange()
+		defer { endChange() }
 		let registry = registry
 		do {
 			let result = try await Task.detached { try action(registry) }.value
 			if affectsHosts {
 				lastHostChange = .now
 			}
+			changeCount += 1
 			finish(result)
 		} catch {
+			changeCount += 1
 			report(error)
 		}
 		await refresh()
 	}
 
+	/// Waits for the changes that came first.
+	private func beginChange() async {
+		if isBusy {
+			await withCheckedContinuation { waiting.append($0) }
+		}
+		isBusy = true
+	}
+
+	private func endChange() {
+		if waiting.isEmpty {
+			isBusy = false
+		} else {
+			waiting.removeFirst().resume()
+		}
+	}
+
 	private func reload() async throws {
 		let registry = registry
+		let count = changeCount
 		let latest = try await Task.detached { try registry.plugIns() }.value
+		guard count == changeCount else {
+			return
+		}
 		if latest != plugIns {
 			plugIns = latest
 		}

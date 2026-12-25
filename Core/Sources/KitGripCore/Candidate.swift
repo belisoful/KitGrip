@@ -70,8 +70,9 @@ public struct Candidate: Identifiable, Hashable, Sendable {
 		if let issue = Self.executableIssue(executable) {
 			issues.append(issue)
 		}
-		// The FxPlug format, which declares a PlugInKit dictionary, may run without the sandbox.
-		if let issue = Self.signatureIssue(url, requiresSandbox: info["PlugInKit"] == nil) {
+		// Only an FxPlug bundle that declares itself in a PlugInKit dictionary may run without the sandbox.
+		let isFxPlugBundle = ExtensionPoint(info: ["PlugInKit": info["PlugInKit"] ?? [:]]) == .fxPlug
+		if let issue = Self.signatureIssue(url, requiresSandbox: !isFxPlugBundle) {
 			issues.append(issue)
 		}
 		switch Location(path: path, exists: FileProbe.exists) {
@@ -85,7 +86,7 @@ public struct Candidate: Identifiable, Hashable, Sendable {
 		guard let text = info["LSMinimumSystemVersion"] as? String else {
 			return nil
 		}
-		let parts = text.split(separator: ".").map { Int($0) ?? 0 } + [0, 0, 0]
+		let parts = text.split(separator: ".").map { $0.allSatisfy(\.isNumber) ? Int($0) ?? .max : 0 } + [0, 0, 0]
 		let minimum = OperatingSystemVersion(majorVersion: parts[0], minorVersion: parts[1], patchVersion: parts[2])
 		return ProcessInfo.processInfo.isOperatingSystemAtLeast(minimum) ? nil : .error("It requires macOS \(text).")
 	}
@@ -93,6 +94,9 @@ public struct Candidate: Identifiable, Hashable, Sendable {
 	private static func executableIssue(_ executable: URL?) -> Issue? {
 		guard let executable, FileProbe.exists(executable.path) else {
 			return .error("Its executable is missing.")
+		}
+		guard FileManager.default.isExecutableFile(atPath: executable.path) else {
+			return .error("Its executable does not have permission to run.")
 		}
 		let list = CFBundleCopyExecutableArchitecturesForURL(executable as CFURL) as? [Int] ?? []
 		let intel = list.contains(NSBundleExecutableArchitectureX86_64)

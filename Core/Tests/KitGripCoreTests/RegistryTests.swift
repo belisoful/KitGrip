@@ -35,7 +35,7 @@ struct RegistryTests {
 	@Test func queriesNameBothPlatformsSoFxPlugIsIncluded() throws {
 		let tool = FakePluginKit()
 		_ = try tool.registry.plugIns()
-		#expect(tool.calls.allSatisfy { $0.contains("native") && $0.contains("maccatalyst") })
+		#expect(tool.calls.filter { $0.contains("-A") }.allSatisfy { $0.contains("native") && $0.contains("maccatalyst") })
 	}
 
 	@Test func groupsCopiesWithTheActiveOneFirst() throws {
@@ -82,7 +82,7 @@ struct RegistryTests {
 		try folder.makeDirectory("One.pluginkit")
 		let path = folder.path("One.pluginkit")
 		let tool = FakePluginKit(rejects: true, log: "pkd: rejecting; Ignoring mis-configured plugin at [\(path)]: no app.\n")
-		#expect(throws: KitGripError.notRegistered(path: path, reason: "The system log says: no app.")) {
+		#expect(throws: KitGripError.notRegistered(paths: [path], reason: "The system log says: no app.", registered: [])) {
 			try tool.registry.register(path)
 		}
 	}
@@ -111,6 +111,74 @@ struct RegistryTests {
 		let tool = FakePluginKit([Entry(identifier: "a", path: "/x/1.pluginkit")], ignoresRemoval: true)
 		#expect(throws: KitGripError.stillRegistered("/x/1.pluginkit")) {
 			try tool.registry.unregister("/x/1.pluginkit")
+		}
+	}
+
+	@Test func aBinaryValueInOnePlugInDoesNotHideTheOthers() throws {
+		let text = #"{length = 1, bytes = 0x00}"#
+		let tool = FakePluginKit([
+			Entry(identifier: "a", path: "/x/a.pluginkit", info: "One = {length = 3, bytes = 0x616263};"),
+			Entry(identifier: "b", path: "/x/\(text).pluginkit", info: "Two = ({length = 40, bytes = 0x00010203 04050607 ... 24252627 }, {length = 0, bytes = 0x});"),
+			Entry(identifier: "c", path: "/x/c.pluginkit", info: #"Quote = "a \" \#(text)";"#),
+		])
+		#expect(try tool.registry.plugIns().map(\.primary.path).sorted() == ["/x/a.pluginkit", "/x/c.pluginkit", "/x/\(text).pluginkit"])
+	}
+
+	@Test func aCopyInUseStaysInUseWhenItsUUIDChanges() throws {
+		let path = "/Users/me/DerivedData/A.app/Contents/PlugIns/A.pluginkit"
+		func reply(_ uuid: String) -> Data { FakePluginKit.reply([Entry(uuid: uuid, identifier: "a", path: path)]) }
+		let parser = RegistryParser(exists: { _ in true })
+		let copies = try parser.copies(all: reply("1"), active: reply("2"), unfiltered: reply("2"))
+		#expect(copies.map(\.isActive) == [true])
+	}
+
+	@Test func aBuildIsStaleOnlyWhenAHostLoadsAnotherCopy() throws {
+		let build = Entry(identifier: "a", path: "/Users/me/DerivedData/A.pluginkit", active: false)
+		let installed = Entry(identifier: "a", path: "/Applications/A.pluginkit")
+		let parser = RegistryParser(exists: { _ in true })
+		func stale(_ all: [Entry], active: [Entry]) throws -> [String] {
+			try parser.copies(all: FakePluginKit.reply(all), active: FakePluginKit.reply(active), unfiltered: FakePluginKit.reply([]))
+				.filter(\.isStale).map(\.path)
+		}
+		#expect(try stale([build], active: []) == [])
+		#expect(try stale([build, installed], active: [installed]) == [build.path])
+	}
+
+	@Test func entriesThatHostsCannotFindAreListedAndRemoved() throws {
+		let entry = Entry(identifier: "a", path: "/x/a.pluginkit", leftOver: true)
+		let tool = FakePluginKit([entry])
+		#expect(try tool.registry.plugIns().first?.primary.isActive == false)
+		try tool.registry.unregister(entry.path)
+		#expect(try tool.registry.plugIns().isEmpty)
+		#expect(throws: KitGripError.stillRegistered(entry.path)) {
+			try FakePluginKit([entry], ignoresRemoval: true).registry.unregister(entry.path)
+		}
+	}
+
+	@Test func aRefusalNamesThePlugInsThatWereRegistered() throws {
+		let folder = try TemporaryFolder()
+		let paths = ["One", "Two"].map { folder.path("Host.app/Contents/PlugIns/\($0).appex") }
+		for name in ["One", "Two"] {
+			try folder.makeDirectory("Host.app/Contents/PlugIns/\(name).appex")
+		}
+		#expect(throws: KitGripError.notRegistered(paths: [paths[1]], reason: nil, registered: [paths[0]])) {
+			try FakePluginKit(rejecting: paths[1]).registry.register(folder.path("Host.app"))
+		}
+	}
+
+	@Test func aDeletedFileResolvesThroughItsFolder() {
+		#expect(Registry.spellings(of: "/tmp/no such/A.app").contains("/private/tmp/no such/A.app"))
+		#expect(FileProbe.canonical("/") == "/")
+	}
+
+	@Test(.timeLimit(.minutes(1))) func processRunnerReadsLargeErrorOutput() throws {
+		let output = try ProcessRunner().run("/bin/sh", ["-c", "head -c 300000 /dev/zero >&2; echo done"])
+		#expect(String(decoding: output, as: UTF8.self) == "done\n")
+	}
+
+	@Test(.timeLimit(.minutes(1))) func processRunnerGivesUpOnAToolThatHangs() {
+		#expect(throws: KitGripError.toolFailed("sleep did not answer.")) {
+			try ProcessRunner(timeout: 0.2).run("/bin/sleep", ["30"])
 		}
 	}
 

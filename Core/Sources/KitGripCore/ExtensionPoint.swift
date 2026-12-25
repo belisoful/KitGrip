@@ -36,6 +36,11 @@ public struct ExtensionPoint: Hashable, Comparable, Sendable {
 		self == .fxPlug || self == .workflowExtension
 	}
 
+	/// Whether KitGrip has a name for the kind.
+	var isKnown: Bool {
+		Self.titles[identifier] != nil
+	}
+
 	public var title: String {
 		Self.titles[identifier] ?? identifier.replacing(/^com\.apple\./, with: "")
 	}

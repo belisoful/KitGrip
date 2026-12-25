@@ -167,7 +167,7 @@ private struct PlugInRow: View {
 						Image(systemName: "exclamationmark.triangle.fill")
 							.foregroundStyle(.orange)
 							.imageScale(.small)
-							.help(plugIn.primary.location.title)
+							.help(plugIn.copies.first(where: \.needsAttention)?.location.title ?? "")
 					}
 				}
 				Text(subtitle)

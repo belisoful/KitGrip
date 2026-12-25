@@ -24,7 +24,7 @@ struct KitGripCommand {
 			return print(Help.text)
 		}
 		let commands = Commands()
-		switch arguments.next() ?? "help" {
+		switch try arguments.command() ?? "help" {
 		case "list", "ls": try commands.list(&arguments)
 		case "info": try commands.info(&arguments)
 		case "points": try commands.points(&arguments)
@@ -41,7 +41,7 @@ struct KitGripCommand {
 	}
 
 	private static func fail(_ message: String, status: Int32) -> Never {
-		FileHandle.standardError.write(Data("kitgrip: \(message)\n".utf8))
+		FileHandle.standardError.write(Data("kitgrip: \(message.shown(keepingLines: true))\n".utf8))
 		exit(status)
 	}
 }
@@ -70,7 +70,7 @@ enum Help {
 		  validate PATH...       check the plug-ins in an app, or one plug-in bundle
 		  register PATH...       validate them, then add them
 		  unregister PATH...     remove a registration; the files stay on disk
-		    --force              even if it is the copy in use
+		    --force              even if you set it to Use, or Apple makes it
 		  clean                  show stale copies: missing, in the Trash, or left-over builds
 		    --yes                unregister them
 

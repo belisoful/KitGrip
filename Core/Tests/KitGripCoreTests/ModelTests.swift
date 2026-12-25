@@ -34,7 +34,7 @@ struct PlugInTests {
 		PlugInCopy(
 			id: UUID().uuidString, identifier: identifier, version: "1", path: path, name: name,
 			extensionPoint: .fxPlug, election: election, containerName: container, containerPath: nil,
-			registered: nil, effects: ["Glow"], isActive: active, location: location)
+			registered: nil, effects: ["Glow"], isActive: active, isUnused: !active, location: location)
 	}
 
 	@Test func onlyMissingTrashedOrUnusedBuildsAreStale() {
@@ -57,6 +57,7 @@ struct PlugInTests {
 		#expect(try allows(copy(election: .automatic)))
 		#expect(try !allows(copy("com.apple.InternalFiltersXPC")))
 		#expect(try !allows(copy(path: "/System/Library/A.appex")))
+		#expect(try allows(copy(path: "/usr/local/A.appex")))
 	}
 
 	@Test func searchCoversNamesIdentifiersAppsEffectsAndPaths() throws {

@@ -59,6 +59,14 @@ struct CandidateTests {
 		#expect(try errors(sandboxed: false).first?.contains("App Sandbox") == true)
 	}
 
+	@Test func onlyTheFxPlugKindMaySkipTheSandbox() throws {
+		let dictionaries: [[String: Any]] = [[:], ["Attributes": ["com.apple.protocol": "other"]]]
+		for dictionary in dictionaries {
+			let found = try errors(sandboxed: false) { $0["PlugInKit"] = dictionary }
+			#expect(found.first?.contains("App Sandbox") == true)
+		}
+	}
+
 	@Test func requiresAContainingApp() throws {
 		#expect(try errors(in: "Loose").first?.contains("not inside an app") == true)
 	}
@@ -81,12 +89,18 @@ struct CandidateTests {
 	@Test func requiresAnIdentifierKindAndSystemVersion() throws {
 		#expect(try errors { $0["NSExtension"] = nil } == ["Its Info.plist does not say what kind of plug-in it is."])
 		#expect(try errors { $0["LSMinimumSystemVersion"] = "99.0" } == ["It requires macOS 99.0."])
+		let huge = "99999999999999999999"
+		#expect(try errors { $0["LSMinimumSystemVersion"] = huge } == ["It requires macOS \(huge)."])
 		#expect(try errors { $0["CFBundleIdentifier"] = "" }.contains("It has no bundle identifier."))
 	}
 
 	@Test func reportsAMissingExecutableAndInfoPlist() throws {
 		let noExecutable = try errors(afterSigning: { try FileManager.default.removeItem(atPath: "\($0)/Contents/MacOS/Test") })
 		#expect(noExecutable.contains("Its executable is missing."))
+		let noPermission = try errors(afterSigning: {
+			try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: "\($0)/Contents/MacOS/Test")
+		})
+		#expect(noPermission.contains("Its executable does not have permission to run."))
 		let noInfo = try errors(afterSigning: { try FileManager.default.removeItem(atPath: "\($0)/Contents/Info.plist") })
 		#expect(noInfo == ["Its Info.plist is missing or unreadable."])
 	}
@@ -98,6 +112,17 @@ struct CandidateTests {
 		let tool = FakePluginKit([.init(identifier: "a", path: "/x/Other.pluginkit")])
 		let issues = try tool.registry.validate(folder.path("One.pluginkit"))[0].issues
 		#expect(issues.map(\.message) == ["Another copy is already registered: /x/Other.pluginkit."])
+	}
+
+	@Test func validationWarnsAboutAnUnknownKind() throws {
+		let folder = try TemporaryFolder()
+		func issues(_ point: String) throws -> [String] {
+			try folder.makeDirectory("One.appex/Contents")
+			try write(["NSExtension": ["NSExtensionPointIdentifier": point]], to: folder.path("One.appex/Contents/Info.plist"))
+			return try FakePluginKit().registry.validate(folder.path("One.appex"))[0].issues.map(\.message)
+		}
+		#expect(try issues("com.example.typo").first?.contains("com.example.typo") == true)
+		#expect(try issues("FxPlug") == [])
 	}
 
 	@Test func registeringAnInvalidPlugInChangesNothing() throws {

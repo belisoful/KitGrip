@@ -18,18 +18,20 @@ public struct PlugInCopy: Identifiable, Hashable, Sendable {
 	public let effects: [String]
 	/// Whether this is the copy a host loads, as `pluginkit` resolves it.
 	public let isActive: Bool
+	/// Whether a host loads another copy instead, or cannot find this one at all.
+	let isUnused: Bool
 	public let location: Location
 
 	/// Whether the copy is part of macOS.
 	public var isSystem: Bool {
-		path.hasPrefix("/System/") || path.hasPrefix("/usr/")
+		path.hasPrefix("/System/") || (path.hasPrefix("/usr/") && !path.hasPrefix("/usr/local/"))
 	}
 
 	/// Whether removing the registration cannot change what a host loads, or the bundle is gone.
 	public var isStale: Bool {
 		switch location {
 		case .missing, .trash: true
-		case .temporary, .buildFolder: !isActive
+		case .temporary, .buildFolder: isUnused
 		case .installed, .offline: false
 		}
 	}

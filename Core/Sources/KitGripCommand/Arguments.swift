@@ -8,6 +8,8 @@ struct UsageError: Error {
 
 /// The command's words, taken one at a time. Options can appear anywhere before `--`.
 struct Arguments {
+	private static let optionsWithValues: Set = ["--point"]
+
 	private var words: [String]
 	/// The words after `--`, which are never options.
 	private var literals: [String] = []
@@ -38,8 +40,16 @@ struct Arguments {
 		return value
 	}
 
-	mutating func next() -> String? {
-		words.isEmpty ? nil : words.removeFirst()
+	/// Takes the first word that is neither an option nor the value of one.
+	mutating func command() throws -> String? {
+		let index = words.indices.first { index in
+			!words[index].hasPrefix("-") && (index == 0 || !Self.optionsWithValues.contains(words[index - 1]))
+		}
+		guard let index else {
+			_ = try rest()
+			return nil
+		}
+		return words.remove(at: index)
 	}
 
 	/// The remaining words. Call after reading every option the command takes.
@@ -52,7 +62,7 @@ struct Arguments {
 
 	func rest(orUsage usage: String) throws -> [String] {
 		let words = try rest()
-		guard !words.isEmpty else {
+		guard !words.isEmpty, !words.contains("") else {
 			throw UsageError("Usage: kitgrip \(usage)")
 		}
 		return words

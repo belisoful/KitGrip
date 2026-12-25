@@ -52,11 +52,11 @@ struct Commands {
 	func info(_ arguments: inout Arguments) throws {
 		for name in try arguments.rest(orUsage: "info PLUGIN") {
 			let plugIn = try find(name, in: registry.plugIns())
-			print("\(plugIn.name)  (\(plugIn.identifier))")
-			print("  Kind     \(plugIn.extensionPoint.title)")
+			print("\(plugIn.name)  (\(plugIn.identifier))".shown())
+			print("  Kind     \(plugIn.extensionPoint.title)".shown())
 			print("  Loads    \(plugIn.election.title)")
 			if !plugIn.primary.effects.isEmpty {
-				print("  Effects  \(plugIn.primary.effects.joined(separator: ", "))")
+				print("  Effects  \(plugIn.primary.effects.joined(separator: ", "))".shown())
 			}
 			for copy in plugIn.copies {
 				var facts = ["version \(copy.version)", copy.location.title.lowercased()]
@@ -66,8 +66,8 @@ struct Commands {
 				if copy.isStale {
 					facts.append("stale")
 				}
-				print("\(copy.isActive ? "→" : " ") \(copy.path)")
-				print("    \(facts.joined(separator: ", "))")
+				print("\(copy.isActive ? "→" : " ") \(copy.path)".shown())
+				print("    \(facts.joined(separator: ", "))".shown())
 			}
 		}
 	}
@@ -91,7 +91,7 @@ struct Commands {
 		}
 		for plugIn in plugIns {
 			try registry.elect(election, identifier: plugIn.identifier)
-			print("\(plugIn.name): \(election.title)")
+			print("\(plugIn.name): \(election.title)".shown())
 		}
 	}
 
@@ -103,13 +103,13 @@ struct Commands {
 				candidates += try registry.validate(path)
 			} catch let error as KitGripError {
 				unreadable += 1
-				print("✗ \(error.localizedDescription)")
+				print("✗ \(error.localizedDescription)".shown(keepingLines: true))
 			}
 		}
 		for candidate in candidates {
-			print("\(candidate.isValid ? "✓" : "✗") \(candidate.name)  \(candidate.path)")
+			print("\(candidate.isValid ? "✓" : "✗") \(candidate.name)  \(candidate.path)".shown())
 			for issue in candidate.issues {
-				print("    \(issue.severity == .error ? "error" : "warning"): \(issue.message)")
+				print("    \(issue.severity == .error ? "error" : "warning"): \(issue.message)".shown())
 			}
 		}
 		let invalid = candidates.filter { !$0.isValid }.count + unreadable
@@ -119,9 +119,20 @@ struct Commands {
 	}
 
 	func register(_ arguments: inout Arguments) throws {
-		for path in try arguments.rest(orUsage: "register PATH...") {
+		let paths = try arguments.rest(orUsage: "register PATH...")
+		// Every path is checked before anything changes.
+		for candidate in try paths.flatMap(registry.validate) {
+			let problems = candidate.issues.filter { $0.severity == .error }.map(\.message)
+			guard problems.isEmpty else {
+				throw KitGripError.invalid(path: candidate.path, problems: problems)
+			}
+			for issue in candidate.issues {
+				print("Warning: \(candidate.name): \(issue.message)".shown())
+			}
+		}
+		for path in paths {
 			for bundle in try registry.register(path) {
-				print("Registered \(bundle)")
+				print("Registered \(bundle)".shown())
 			}
 		}
 	}
@@ -130,7 +141,9 @@ struct Commands {
 		let force = arguments.flag("--force")
 		let paths = try arguments.rest(orUsage: "unregister PATH...")
 		let known = try registry.plugIns()
-		let targets = try paths.flatMap { try registeredCopies(at: $0, in: known) }
+		// An app and a plug-in inside it can both be named, so each copy counts once.
+		var seen: Set<PlugInCopy.ID> = []
+		let targets = try paths.flatMap { try registeredCopies(at: $0, in: known) }.filter { seen.insert($0.1.id).inserted }
 		for (plugIn, copy) in targets where !plugIn.canUnregister(copy) {
 			guard !copy.isSystem else {
 				throw CommandError("\(copy.path) is part of macOS.")
@@ -144,7 +157,7 @@ struct Commands {
 		}
 		for (_, copy) in targets {
 			try registry.unregister(copy.path)
-			print("Unregistered \(copy.path)")
+			print("Unregistered \(copy.path)".shown())
 		}
 	}
 
@@ -163,10 +176,10 @@ struct Commands {
 		for copy in stale {
 			do {
 				try registry.unregister(copy.path)
-				print("Unregistered \(copy.path)")
+				print("Unregistered \(copy.path)".shown())
 			} catch {
 				failures += 1
-				print("Kept \(copy.path): \(error.localizedDescription)")
+				print("Kept \(copy.path): \(error.localizedDescription)".shown())
 			}
 		}
 		if failures > 0 {
@@ -215,10 +228,15 @@ struct Commands {
 	}
 
 	private func printTable(_ rows: [[String]]) {
+		table(rows).forEach { print($0) }
+	}
+
+	func table(_ rows: [[String]]) -> [String] {
+		let rows = rows.map { $0.map { $0.shown() } }
 		let widths = rows[0].indices.map { column in rows.map { $0[column].count }.max() ?? 0 }
-		for row in rows {
-			let cells = zip(row, widths).map { $0.padding(toLength: max($1, 1), withPad: " ", startingAt: 0) }
-			print(cells.joined(separator: "  ").replacing(/\s+$/, with: ""))
+		return rows.map { row in
+			let cells = zip(row, widths).map { $0 + String(repeating: " ", count: $1 - $0.count) }
+			return cells.joined(separator: "  ").replacing(/\s+$/, with: "")
 		}
 	}
 

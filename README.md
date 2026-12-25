@@ -1,0 +1,79 @@
+# KitGrip
+
+Manage the plug-ins macOS loads into your apps, starting with Final Cut Pro and Motion.
+
+KitGrip is a Mac app and a command, `kitgrip`. Both sit on top of `pluginkit(8)`, the tool macOS supplies for its plug-in registry. KitGrip gives it plain commands, shows what it hides, and checks that each change took effect.
+
+- See every registered plug-in, where each copy lives, and which copy a host loads.
+- Choose whether a plug-in loads: **Use**, **Ignore**, or **Default**, which lets macOS decide.
+- Drop an app onto the window to register the plug-ins inside it. KitGrip validates them first and explains any problem.
+- Clean up registrations that point to missing files, the Trash, or left-over builds.
+
+KitGrip changes registrations only. It never deletes a file.
+
+## Requirements
+
+- macOS 14 or later
+- Xcode 16 or later to build
+
+## Build
+
+Open `KitGrip.xcodeproj` and run the `KitGrip` scheme. The app contains the command at `KitGrip.app/Contents/Helpers/kitgrip`.
+
+To build only the command:
+
+```bash
+swift build --package-path Core -c release
+```
+
+The result is `Core/.build/release/kitgrip`. Copy it to a folder on your `PATH`.
+
+## The command
+
+```text
+kitgrip list                      Final Cut Pro and Motion plug-ins
+kitgrip list --all                every kind of plug-in, except those in macOS
+kitgrip list --attention          plug-ins with stale or temporary copies
+kitgrip info "mOSC 2"             every copy of a plug-in and where it lives
+kitgrip disable com.example.Glow  never load a plug-in
+kitgrip enable com.example.Glow   always load it
+kitgrip reset com.example.Glow    let macOS decide
+kitgrip validate Glow.app         check the plug-ins in an app
+kitgrip register Glow.app         validate them, then add them
+kitgrip unregister Glow.app       remove their registrations
+kitgrip clean                     show stale copies; add --yes to unregister them
+```
+
+`kitgrip help` lists everything. Name a plug-in by its bundle identifier, its name, or its app's name. Add `--json` to `list` for scripts.
+
+Restart Final Cut Pro or Motion to see a change.
+
+## What `pluginkit` does not tell you
+
+- A plain `pluginkit -m` leaves out FxPlug plug-ins. KitGrip asks for every platform, which includes them.
+- `pluginkit` exits with status 0 when macOS rejects a plug-in or nothing matched. KitGrip reads the registry back and reports a failure, with the reason from the system log when there is one.
+- macOS rejects a plug-in whose containing app it has not seen. KitGrip registers the app first.
+- An election belongs to a bundle identifier, so Use and Ignore apply to every copy of a plug-in.
+- macOS rediscovers plug-ins. One that you unregister can return while its app is on disk; Ignore is the lasting way to keep it from loading.
+
+## Validation
+
+A plug-in must have a readable Info.plist, a bundle identifier, a declared kind, an executable that runs on this Mac, a valid code signature, a system version this Mac meets, and an app around it. Extensions other than FxPlug bundles must also use the App Sandbox. KitGrip warns about plug-ins in temporary folders, Intel-only plug-ins, and plug-ins with another registered copy.
+
+## Source
+
+| Folder | Contents |
+| --- | --- |
+| `App` | The SwiftUI app |
+| `Core/Sources/KitGripCore` | The registry, validation, and models |
+| `Core/Sources/KitGripCommand` | The `kitgrip` command |
+| `Core/Tests` | Tests, which run against a stand-in for `pluginkit` |
+| `Scripts/make-icon.swift` | Draws the app icon |
+
+```bash
+swift test --package-path Core
+```
+
+## License
+
+[BSD Zero Clause License](LICENSE) (0BSD). Use the code for anything, with no conditions and no attribution.

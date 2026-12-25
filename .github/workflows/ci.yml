@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test (${{ matrix.name }})
+    runs-on: macos-26
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: arm64
+            destination: platform=macOS,arch=arm64
+            flags: ''
+          - name: x86_64
+            destination: platform=macOS,arch=x86_64
+            flags: ''
+          - name: AddressSanitizer
+            destination: platform=macOS,arch=arm64
+            flags: -enableAddressSanitizer YES
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rosetta
+        if: matrix.name == 'x86_64'
+        run: sudo softwareupdate --install-rosetta --agree-to-license
+
+      - name: Test
+        working-directory: Core
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -scheme KitGripCore-Package \
+            -destination '${{ matrix.destination }}' \
+            -derivedDataPath build/DerivedData \
+            ${{ matrix.flags }} \
+            | xcbeautify --renderer github-actions
+
+  app:
+    name: App
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build for release
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project KitGrip.xcodeproj \
+            -scheme KitGrip \
+            -configuration Release \
+            -destination 'generic/platform=macOS' \
+            -derivedDataPath build/DerivedData \
+            | xcbeautify --renderer github-actions
+
+      - name: Check the app and its command
+        run: |
+          app=build/DerivedData/Build/Products/Release/KitGrip.app
+          codesign --verify --strict --deep "$app"
+          for binary in MacOS/KitGrip Helpers/kitgrip; do
+            [[ "$(lipo -archs "$app/Contents/$binary")" == *x86_64*arm64* ]]
+          done
+          "$app/Contents/Helpers/kitgrip" --version
+          "$app/Contents/Helpers/kitgrip" list --system > /dev/null

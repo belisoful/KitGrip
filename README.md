@@ -50,7 +50,7 @@ Restart Final Cut Pro or Motion to see a change.
 
 ## What `pluginkit` does not tell you
 
-- A plain `pluginkit -m` leaves out FxPlug plug-ins. KitGrip asks for every platform, which includes them.
+- With `-A` or `-D`, which list every version and copy, `pluginkit -m` leaves out FxPlug plug-ins unless the platforms are named. KitGrip names them.
 - `pluginkit` exits with status 0 when macOS rejects a plug-in or nothing matched. KitGrip reads the registry back and reports a failure, with the reason from the system log when there is one.
 - macOS rejects a plug-in whose containing app it has not seen. KitGrip registers the app first.
 - An election belongs to a bundle identifier, so Use and Ignore apply to every copy of a plug-in.

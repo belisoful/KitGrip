@@ -8,7 +8,7 @@ import Foundation
 /// The calls block; an app makes them away from the main actor.
 public struct Registry: Sendable {
 	private static let tool = "/usr/bin/pluginkit"
-	/// Without explicit platforms, an unfiltered match leaves out every FxPlug plug-in.
+	/// Without explicit platforms, a match with `-A` or `-D` leaves out every FxPlug plug-in.
 	private static let platforms = ["-P", "native", "-P", "maccatalyst"]
 
 	private let runner: any ToolRunning
